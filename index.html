@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ArchiveURL — Archive.org File Filter &amp; ArchiveDrive Link Builder</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0d1117;
+    --card: #161b22;
+    --card-2: #0d1117;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --border: #30363d;
+    --accent: #2f81f7;
+    --accent-hover: #388bfd;
+    --ok: #3fb950;
+    --err: #f85149;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --card-2: #f6f8fa;
+      --fg: #1f2328;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --accent: #0969da;
+      --accent-hover: #085ec4;
+      --ok: #1a7f37;
+      --err: #cf222e;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    background: var(--bg);
+    color: var(--fg);
+    padding: 16px;
+  }
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .brand { font-weight: 700; font-size: 14px; }
+  .top-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .row-flex {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .row-flex:last-child { margin-bottom: 0; }
+  input[type="text"], select, textarea {
+    font: inherit;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card-2);
+    color: var(--fg);
+  }
+  input[type="text"]:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .grow { flex: 1 1 260px; min-width: 0; }
+  .grid-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .field label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .field input, .field select { width: 100%; }
+  .checks {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    color: var(--fg);
+  }
+  button, a.btn {
+    font: inherit;
+    font-size: 12px;
+    padding: 6px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--fg);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled), a.btn:hover {
+    border-color: var(--accent);
+    background: rgba(128, 128, 128, 0.12);
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary, a.btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover:not(:disabled), a.btn.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  button.ok, a.btn.ok {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #fff;
+    font-weight: 600;
+  }
+  .status { font-size: 12px; color: var(--muted); margin: 8px 0; }
+  .status.err { color: var(--err); font-weight: 600; }
+  .toolbar-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .file-list {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-height: 440px;
+    overflow-y: auto;
+    background: var(--card-2);
+  }
+  .file-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto auto;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .file-row:last-child { border-bottom: 0; }
+  .file-name { overflow-wrap: anywhere; }
+  .file-sub { display: block; font-size: 11px; color: var(--muted); }
+  .file-meta { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .file-actions { display: inline-flex; gap: 6px; align-items: center; }
+  .file-actions a {
+    font-size: 11px;
+    padding: 3px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    text-decoration: none;
+  }
+  .file-actions a:hover { border-color: var(--accent); }
+  .file-actions a.ad-link {
+    border-color: var(--ok);
+    color: var(--ok);
+    font-weight: 600;
+  }
+  textarea#urlListBox {
+    width: 100%;
+    min-height: 150px;
+    resize: vertical;
+    font-size: 12px;
+  }
+  .empty { padding: 16px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 680px) {
+    .file-row { grid-template-columns: 20px minmax(0, 1fr); }
+    .file-meta, .file-actions { grid-column: 2; justify-self: start; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="brand">ArchiveURL — Archive.org Filter &amp; ArchiveDrive Link Builder</span>
+    <div class="top-links">
+      <a class="btn ok" id="openArchiveDriveTop" href="https://igiteam.github.io/archivedrive/" target="_blank" rel="noopener noreferrer">Open ArchiveDrive</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>1. Search or Load Archive.org</span>
+      <span id="itemHeading">None loaded</span>
+    </div>
+
+    <div class="row-flex">
+      <input id="searchInput" type="text" class="grow" placeholder="Search Archive.org (e.g. mp4 tutorial, bloodrayne, 1986)..." />
+      <button type="button" class="primary" id="searchBtn">Search &amp; Scrape</button>
+    </div>
+
+    <div class="row-flex">
+      <input id="urlInput" type="text" class="grow" placeholder="Paste Archive.org /details/, /download/, item ID, or https://igiteam.github.io/archivedrive/?url=..." />
+      <button type="button" id="loadUrlBtn">Load URL</button>
+    </div>
+
+    <div class="grid-filters">
+      <div class="field">
+        <label for="extFilter">Extensions (comma-separated)</label>
+        <input id="extFilter" type="text" placeholder="e.g. mp4, mkv, zip, iso (blank = all)" />
+      </div>
+      <div class="field">
+        <label for="presetSelect">Quick Type Filter</label>
+        <select id="presetSelect">
+          <option value="">All files</option>
+          <option value="mp4">MP4 video (.mp4)</option>
+          <option value="mp4,webm,mkv,mov,m4v">All video (mp4, webm, mkv...)</option>
+          <option value="zip,7z,rar,tar,gz">Archives (zip, 7z, rar...)</option>
+          <option value="iso,wbfs,rvz,chd,bin,cue">Disc / ROM images</option>
+          <option value="pdf,cbz,epub">Books / Comics (pdf, cbz, epub)</option>
+          <option value="mp3,flac,ogg,wav">Audio</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="textFilter">Search items / filenames</label>
+        <input id="textFilter" type="text" placeholder="Filter by word, resolution, etc." />
+      </div>
+    </div>
+
+    <div class="checks">
+      <label><input type="checkbox" id="originalsOnly" /> Originals only</label>
+      <label><input type="checkbox" id="includeAux" checked /> Include auxiliary / derivative files</label>
+      <label><input type="checkbox" id="useSelectedForList" /> Build URL list from checked items only (else all filtered)</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>2. Matching Items</span>
+      <span id="countsBadge">0 total · 0 shown · 0 checked</span>
+    </div>
+
+    <div class="toolbar-actions">
+      <div class="btn-group">
+        <button type="button" id="checkShownBtn" disabled>Check Shown</button>
+        <button type="button" id="checkAllBtn" disabled>Check All Matching</button>
+        <button type="button" id="uncheckAllBtn" disabled>Uncheck All</button>
+      </div>
+      <div class="btn-group">
+        <button type="button" class="primary" id="buildListBtn" disabled>Build URL List</button>
+        <a class="btn ok" id="sendListToArchiveDrive" href="https://igiteam.github.io/archivedrive/" target="_blank" rel="noopener noreferrer">Send List to ArchiveDrive</a>
+      </div>
+    </div>
+
+    <div class="status" id="statusEl">Enter a search query or paste an Archive.org URL to load files.</div>
+
+    <div class="file-list" id="fileListEl">
+      <div class="empty">No items loaded yet.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>3. Filtered URL List</span>
+      <span id="urlCountBadge">0 URLs</span>
+    </div>
+    <textarea id="urlListBox" spellcheck="false" placeholder="Matching or checked Archive.org URLs (one per line) will appear here..."></textarea>
+    <div class="btn-group" style="margin-top: 8px;">
+      <button type="button" class="primary" id="copyUrlsBtn">Copy URLs</button>
+      <button type="button" id="downloadUrlsBtn">Download urls.txt</button>
+      <button type="button" id="clearUrlsBtn">Clear</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const ARCHIVEDRIVE_BASE = "https://igiteam.github.io/archivedrive/";
+
+  const state = {
+    files: [],
+    shown: [],
+    checked: new Set()
+  };
+
+  const searchInput = document.getElementById("searchInput");
+  const searchBtn = document.getElementById("searchBtn");
+  const urlInput = document.getElementById("urlInput");
+  const loadUrlBtn = document.getElementById("loadUrlBtn");
+  const extFilter = document.getElementById("extFilter");
+  const presetSelect = document.getElementById("presetSelect");
+  const textFilter = document.getElementById("textFilter");
+  const originalsOnly = document.getElementById("originalsOnly");
+  const includeAux = document.getElementById("includeAux");
+  const useSelectedForList = document.getElementById("useSelectedForList");
+
+  const itemHeading = document.getElementById("itemHeading");
+  const countsBadge = document.getElementById("countsBadge");
+  const statusEl = document.getElementById("statusEl");
+  const fileListEl = document.getElementById("fileListEl");
+
+  const checkShownBtn = document.getElementById("checkShownBtn");
+  const checkAllBtn = document.getElementById("checkAllBtn");
+  const uncheckAllBtn = document.getElementById("uncheckAllBtn");
+  const buildListBtn = document.getElementById("buildListBtn");
+  const sendListToArchiveDrive = document.getElementById("sendListToArchiveDrive");
+
+  const urlListBox = document.getElementById("urlListBox");
+  const urlCountBadge = document.getElementById("urlCountBadge");
+  const copyUrlsBtn = document.getElementById("copyUrlsBtn");
+  const downloadUrlsBtn = document.getElementById("downloadUrlsBtn");
+  const clearUrlsBtn = document.getElementById("clearUrlsBtn");
+
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg;
+    statusEl.className = isErr ? "status err" : "status";
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+    return (n / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + " " + units[i];
+  }
+
+  function extOf(name) {
+    const base = String(name || "").split("?")[0].split("#")[0].split("/").pop() || "";
+    const idx = base.lastIndexOf(".");
+    return idx > 0 ? base.slice(idx + 1).toLowerCase() : "";
+  }
+
+  function isAux(f) {
+    const n = String(f.name || "");
+    return n.startsWith("__") ||
+      n.endsWith("_meta.sqlite") ||
+      n.endsWith("_files.xml") ||
+      n.endsWith("_meta.xml") ||
+      n.endsWith("_reviews.xml");
+  }
+
+  function fileKey(f) {
+    return `${f._id}::${f.name}`;
+  }
+
+  function buildDownloadUrl(identifier, name) {
+    return "https://archive.org/download/" +
+      encodeURIComponent(identifier) + "/" +
+      String(name).split("/").map(encodeURIComponent).join("/");
+  }
+
+  function archiveDriveLinkForUrls(urls) {
+    if (!urls || !urls.length) return ARCHIVEDRIVE_BASE;
+    const u = new URL(ARCHIVEDRIVE_BASE);
+    urls.forEach(function (itemUrl) {
+      u.searchParams.append("url", itemUrl);
+    });
+    return u.toString();
+  }
+
+  function parseInputUrlOrId(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return { identifier: "", directUrl: "", nestedUrl: "" };
+
+    if (/^[A-Za-z0-9._-]+$/.test(trimmed)) {
+      return { identifier: trimmed, directUrl: "", nestedUrl: "" };
+    }
+
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch (_) {
+      return { identifier: "", directUrl: "", nestedUrl: "" };
+    }
+
+    const nested = parsed.searchParams.get("url");
+    if (nested) {
+      const inner = parseInputUrlOrId(nested);
+      return {
+        identifier: inner.identifier,
+        directUrl: inner.directUrl || nested,
+        nestedUrl: nested
+      };
+    }
+
+    if (/(^|\.)archive\.org$/i.test(parsed.hostname)) {
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      if (parts[0] === "download" && parts[1]) {
+        const id = decodeURIComponent(parts[1]);
+        const hasFile = parts.length > 2;
+        return {
+          identifier: id,
+          directUrl: hasFile ? trimmed : "",
+          nestedUrl: ""
+        };
+      }
+      if ((parts[0] === "details" || parts[0] === "metadata") && parts[1]) {
+        return { identifier: decodeURIComponent(parts[1]), directUrl: "", nestedUrl: "" };
+      }
+    }
+
+    return { identifier: "", directUrl: "", nestedUrl: "" };
+  }
+
+  function getFilteredFiles() {
+    const exts = extFilter.value
+      .split(",")
+      .map(function (s) { return s.trim().toLowerCase().replace(/^\./, ""); })
+      .filter(Boolean);
+    const q = textFilter.value.trim().toLowerCase();
+    const onlyOrig = originalsOnly.checked;
+    const keepAux = includeAux.checked;
+
+    return state.files.filter(function (f) {
+      if (!keepAux && isAux(f)) return false;
+      if (onlyOrig && String(f.source || "").toLowerCase() !== "original") return false;
+      if (exts.length && !exts.includes(extOf(f.name))) return false;
+      if (q) {
+        const hay = `${f.name} ${f._id} ${f._title || ""} ${f.format || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateUrlBox(urls) {
+    urlListBox.value = urls.join("\n");
+    urlCountBadge.textContent = urls.length + (urls.length === 1 ? " URL" : " URLs");
+    sendListToArchiveDrive.href = archiveDriveLinkForUrls(urls);
+  }
+
+  function getUrlsFromTextarea() {
+    return urlListBox.value
+      .split(/\r?\n/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+  }
+
+  function buildListNow() {
+    const filtered = getFilteredFiles();
+    const sourceItems = useSelectedForList.checked
+      ? filtered.filter(function (f) { return state.checked.has(fileKey(f)); })
+      : filtered;
+    const urls = sourceItems.map(function (f) { return f._url; });
+    updateUrlBox(urls);
+    setStatus(`Built list of ${urls.length} URL(s).`);
+  }
+
+  function renderList() {
+    const shown = getFilteredFiles();
+    state.shown = shown;
+
+    const checkedShown = shown.filter(function (f) { return state.checked.has(fileKey(f)); }).length;
+    countsBadge.textContent = `${state.files.length} total · ${shown.length} shown · ${checkedShown} checked`;
+
+    const hasAny = state.files.length > 0;
+    checkShownBtn.disabled = !hasAny || shown.length === 0;
+    checkAllBtn.disabled = !hasAny;
+    uncheckAllBtn.disabled = !hasAny || state.checked.size === 0;
+    buildListBtn.disabled = !hasAny;
+
+    fileListEl.innerHTML = "";
+    if (!shown.length) {
+      fileListEl.innerHTML = '<div class="empty">No files match the current filter.</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    shown.forEach(function (f) {
+      const key = fileKey(f);
+      const row = document.createElement("div");
+      row.className = "file-row";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = state.checked.has(key);
+      cb.addEventListener("change", function () {
+        if (cb.checked) state.checked.add(key);
+        else state.checked.delete(key);
+        renderList();
+      });
+
+      const nameDiv = document.createElement("div");
+      nameDiv.className = "file-name";
+      nameDiv.textContent = f.name;
+      if (f._title && f._title !== f._id) {
+        const sub = document.createElement("span");
+        sub.className = "file-sub";
+        sub.textContent = `${f._title} (${f._id})`;
+        nameDiv.appendChild(sub);
+      }
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "file-meta";
+      const sz = formatBytes(f.size);
+      metaDiv.textContent = [sz, f.format].filter(Boolean).join(" · ");
+
+      const actDiv = document.createElement("div");
+      actDiv.className = "file-actions";
+
+      const dlA = document.createElement("a");
+      dlA.href = f._url;
+      dlA.target = "_blank";
+      dlA.rel = "noopener noreferrer";
+      dlA.textContent = "File";
+
+      const adA = document.createElement("a");
+      adA.href = archiveDriveLinkForUrls([f._url]);
+      adA.target = "_blank";
+      adA.rel = "noopener noreferrer";
+      adA.className = "ad-link";
+      adA.textContent = "ArchiveDrive";
+
+      actDiv.append(dlA, adA);
+      row.append(cb, nameDiv, metaDiv, actDiv);
+      frag.appendChild(row);
+    });
+    fileListEl.appendChild(frag);
+  }
+
+  async function fetchItemFiles(identifier, titleHint) {
+    const res = await fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    const title = (data.metadata && data.metadata.title) || titleHint || identifier;
+    const rawFiles = Array.isArray(data.files) ? data.files : [];
+    const mediatype = String((data.metadata && data.metadata.mediatype) || "").toLowerCase();
+
+    return {
+      mediatype: mediatype,
+      title: title,
+      files: rawFiles
+        .filter(function (f) { return f && typeof f.name === "string" && f.name.trim(); })
+        .map(function (f) {
+          return Object.assign({}, f, {
+            _id: identifier,
+            _title: title,
+            _url: buildDownloadUrl(identifier, f.name)
+          });
+        })
+    };
+  }
+
+  async function fetchCollectionDocs(collectionId) {
+    const params = new URLSearchParams();
+    params.set("q", `collection:${collectionId}`);
+    params.append("fl[]", "identifier");
+    params.append("fl[]", "title");
+    params.append("fl[]", "mediatype");
+    params.set("rows", "250");
+    params.set("page", "1");
+    params.set("output", "json");
+
+    const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`Search HTTP ${res.status}`);
+    const json = await res.json();
+    const docs = (json && json.response && Array.isArray(json.response.docs)) ? json.response.docs : [];
+    return docs.filter(function (d) {
+      return d && d.identifier && String(d.mediatype || "").toLowerCase() !== "collection";
+    });
+  }
+
+  async function scrapeDocs(docs, label, preselectFileUrl) {
+    const all = [];
+    let idx = 0;
+    const concurrency = 6;
+
+    async function worker() {
+      while (idx < docs.length) {
+        const current = docs[idx++];
+        setStatus(`Scraping ${label}: ${idx}/${docs.length} (${current.identifier})...`);
+        try {
+          const meta = await fetchItemFiles(current.identifier, current.title || "");
+          for (const f of meta.files) {
+            all.push(f);
+          }
+        } catch (_) {}
+      }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(concurrency, docs.length || 1) }, worker));
+    state.files = all;
+    state.checked.clear();
+
+    if (preselectFileUrl) {
+      const matched = all.find(function (f) { return f._url === preselectFileUrl; });
+      if (matched) state.checked.add(fileKey(matched));
+    }
+
+    itemHeading.textContent = label;
+    renderList();
+    setStatus(`Loaded ${all.length} file(s) from ${label}.`);
+  }
+
+  async function runSearch() {
+    const q = searchInput.value.trim();
+    if (!q) {
+      setStatus("Type a search query first.", true);
+      return;
+    }
+
+    searchBtn.disabled = true;
+    loadUrlBtn.disabled = true;
+    setStatus(`Searching Archive.org for "${q}"...`);
+
+    try {
+      const exts = extFilter.value
+        .split(",")
+        .map(function (s) { return s.trim().toLowerCase().replace(/^\./, ""); })
+        .filter(Boolean);
+      const fmtPart = exts.length ? ` AND (${exts.map(function (e) { return `format:${e.toUpperCase()}`; }).join(" OR ")})` : "";
+
+      const params = new URLSearchParams();
+      params.set("q", `(${q})${fmtPart}`);
+      params.append("fl[]", "identifier");
+      params.append("fl[]", "title");
+      params.append("fl[]", "mediatype");
+      params.append("sort[]", "downloads desc");
+      params.set("rows", "100");
+      params.set("page", "1");
+      params.set("output", "json");
+
+      const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`, {
+        headers: { Accept: "application/json" }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const docs = (json && json.response && Array.isArray(json.response.docs)) ? json.response.docs : [];
+      const items = docs.filter(function (d) {
+        return d && d.identifier && String(d.mediatype || "").toLowerCase() !== "collection";
+      });
+
+      if (!items.length) {
+        state.files = [];
+        state.checked.clear();
+        renderList();
+        setStatus(`No items found for "${q}".`, true);
+        return;
+      }
+
+      await scrapeDocs(items, `Search: ${q}`, "");
+    } catch (err) {
+      setStatus(`Search error: ${err.message || err}`, true);
+    } finally {
+      searchBtn.disabled = false;
+      loadUrlBtn.disabled = false;
+    }
+  }
+
+  async function runLoadUrl() {
+    const raw = urlInput.value.trim();
+    const parsed = parseInputUrlOrId(raw);
+    if (!parsed.identifier) {
+      setStatus("Enter a valid Archive.org URL, item ID, or ArchiveDrive ?url=... link.", true);
+      return;
+    }
+
+    searchBtn.disabled = true;
+    loadUrlBtn.disabled = true;
+    setStatus(`Loading ${parsed.identifier}...`);
+
+    try {
+      const meta = await fetchItemFiles(parsed.identifier, "");
+      if (meta.mediatype === "collection") {
+        const docs = await fetchCollectionDocs(parsed.identifier);
+        await scrapeDocs(docs, `${meta.title} (${parsed.identifier})`, parsed.directUrl);
+        return;
+      }
+
+      state.files = meta.files;
+      state.checked.clear();
+      if (parsed.directUrl) {
+        const match = meta.files.find(function (f) { return f._url === parsed.directUrl; });
+        if (match) {
+          state.checked.add(fileKey(match));
+          updateUrlBox([match._url]);
+        }
+      }
+      itemHeading.textContent = `${meta.title} (${parsed.identifier})`;
+      renderList();
+      setStatus(`Loaded ${meta.files.length} file(s) from ${parsed.identifier}.`);
+    } catch (err) {
+      setStatus(`Load error: ${err.message || err}`, true);
+    } finally {
+      searchBtn.disabled = false;
+      loadUrlBtn.disabled = false;
+    }
+  }
+
+  searchBtn.addEventListener("click", runSearch);
+  searchInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); runSearch(); }
+  });
+
+  loadUrlBtn.addEventListener("click", runLoadUrl);
+  urlInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); runLoadUrl(); }
+  });
+
+  presetSelect.addEventListener("change", function () {
+    extFilter.value = presetSelect.value;
+    renderList();
+  });
+
+  [extFilter, textFilter, originalsOnly, includeAux].forEach(function (el) {
+    el.addEventListener("input", renderList);
+    el.addEventListener("change", renderList);
+  });
+
+  checkShownBtn.addEventListener("click", function () {
+    state.shown.forEach(function (f) { state.checked.add(fileKey(f)); });
+    renderList();
+  });
+
+  checkAllBtn.addEventListener("click", function () {
+    getFilteredFiles().forEach(function (f) { state.checked.add(fileKey(f)); });
+    renderList();
+  });
+
+  uncheckAllBtn.addEventListener("click", function () {
+    state.checked.clear();
+    renderList();
+  });
+
+  buildListBtn.addEventListener("click", buildListNow);
+  useSelectedForList.addEventListener("change", function () {
+    if (state.files.length) buildListNow();
+  });
+
+  urlListBox.addEventListener("input", function () {
+    const n = getUrlsFromTextarea().length;
+    urlCountBadge.textContent = n + (n === 1 ? " URL" : " URLs");
+    sendListToArchiveDrive.href = archiveDriveLinkForUrls(getUrlsFromTextarea());
+  });
+
+  copyUrlsBtn.addEventListener("click", async function () {
+    const txt = urlListBox.value.trim();
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      setStatus("Copied URL list to clipboard.");
+    } catch (_) {
+      urlListBox.select();
+      document.execCommand("copy");
+      setStatus("Copied URL list to clipboard.");
+    }
+  });
+
+  downloadUrlsBtn.addEventListener("click", function () {
+    const txt = urlListBox.value.trim();
+    if (!txt) return;
+    const blob = new Blob([txt + "\n"], { type: "text/plain;charset=utf-8" });
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = "archive_urls.txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 1000);
+  });
+
+  clearUrlsBtn.addEventListener("click", function () {
+    updateUrlBox([]);
+  });
+
+  const initialQueryUrl = new URL(window.location.href).searchParams.get("url");
+  if (initialQueryUrl) {
+    urlInput.value = initialQueryUrl;
+    runLoadUrl();
+  }
+})();
+</script>
+</body>
+</html>
